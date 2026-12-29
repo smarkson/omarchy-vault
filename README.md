@@ -50,15 +50,17 @@ omarchy restart shell
 - Press `e` to edit the current note and `Esc` to return to reading.
 - Press `n` (or `Ctrl+N`) to create a note. A name like `Pessoal/Ideias`
   creates the folder along with the file.
-- Press `d` (or `Ctrl+D`) to open today's daily note, creating it from the
-  vault's section template when it does not exist yet.
+- Press `h` (or `Ctrl+D`) to open today's daily note, creating it from the
+  vault's section template when it does not exist yet. In the compact popup,
+  `h` or `d` does the same.
 - While editing, `Ctrl+B`, `Ctrl+I`, `Ctrl+K`, and `Ctrl+L` insert bold,
   italic, a Markdown link, and a `[[wikilink]]`.
-- Press `Shift+D` (or the `Delete` button) to move a note to the trash: the
-  highlighted one in the list, otherwise the open one. The panel asks first;
-  `Enter` confirms and `Esc` cancels. Notes go to the desktop trash through
-  `gio trash`, so they can be restored from the file manager. If the trash is
-  not available, the note is left in place.
+- Press `d` (or the `Delete` button) to move a note to the trash: the
+  highlighted one in the list, otherwise the open one. Notes go to the
+  desktop trash through `gio trash`, so they can be restored from the file
+  manager. If the trash is not available, the note is left in place.
+- Press `Shift+D` to delete a note permanently, without the trash.
+- Both ask first: `Enter` confirms and `Esc` cancels.
 - Press `q` or `Esc` to leave the current surface.
 
 If the open note changes on disk while an edit is unsaved, autosave stops and

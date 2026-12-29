@@ -521,13 +521,16 @@ Item {
 
   // --------------------------------------------------------- delete notes
 
-  // Deleting moves the note to the desktop trash (`gio trash`), never past it,
-  // so a stray Shift+D can be undone from the file manager. There is no
-  // permanent-delete fallback: if the trash is unavailable, the note stays.
+  // D moves the note to the desktop trash (`gio trash`), so a stray press can
+  // be undone from the file manager; if the trash is unavailable, the note
+  // stays. Shift+D deletes it permanently with `rm`, after a prompt that says
+  // so. Both ask first.
   property string deletePath: ""
+  property bool deletePermanent: false
   property string pendingDelete: ""
   property string pathAfterDeleteTarget: ""
   property string deleteReturnRegion: ""
+  property bool pendingDeletePermanent: false
   readonly property bool confirmingDelete: deletePath !== ""
 
   // The highlighted note when the list has focus, otherwise the open one.
@@ -537,11 +540,12 @@ Item {
     return currentPath
   }
 
-  // The button passes the open note; Shift+D leaves it to deleteCandidate().
-  function startDelete(path) {
+  // The button passes the open note; the keys leave it to deleteCandidate().
+  function startDelete(path, permanent) {
     if (!vaultConfigured || editing || creating || deleteProcess.running) return
     path = path || deleteCandidate()
     if (!path || !Vault.safeNotePath(path, service ? service.resolvedVault : "")) return
+    deletePermanent = permanent === true
     deletePath = path
     // The list and the search field answer Esc and Enter themselves, so the
     // prompt takes the keyboard until it is answered.
@@ -578,7 +582,10 @@ Item {
       autosave.stop()
       dirty = false
     }
-    deleteProcess.command = ["gio", "trash", "--", path]
+    pendingDeletePermanent = deletePermanent
+    deleteProcess.command = deletePermanent
+      ? ["rm", "--", path]
+      : ["gio", "trash", "--", path]
     deleteProcess.running = true
   }
 
@@ -592,7 +599,9 @@ Item {
       root.pendingDelete = ""
       root.pathAfterDeleteTarget = ""
       if (exitCode !== 0 || path === "") {
-        root.status = "Could not move the note to the trash."
+        root.status = root.pendingDeletePermanent
+          ? "Could not delete the note."
+          : "Could not move the note to the trash."
         statusTimer.restart()
         root.focusList()
         return
@@ -608,7 +617,8 @@ Item {
         if (next !== "") root.selectPath(next)
       }
       if (root.service) root.service.refresh()
-      root.status = "Moved to the trash: " + Vault.noteTitle(path)
+      root.status = (root.pendingDeletePermanent
+        ? "Deleted permanently: " : "Moved to the trash: ") + Vault.noteTitle(path)
       statusTimer.restart()
       root.focusList()
     }
@@ -686,7 +696,7 @@ Item {
 
         if (event.key === Qt.Key_D && shift && !ctrl && !alt
             && !root.textInputFocused()) {
-          root.startDelete()
+          root.startDelete("", true)
           event.accepted = true
         } else if (event.key === Qt.Key_N && ctrl) {
           root.startCreate()
@@ -698,6 +708,9 @@ Item {
           root.startCreate()
           event.accepted = true
         } else if (plain && !root.textInputFocused() && text === "d") {
+          root.startDelete("", false)
+          event.accepted = true
+        } else if (plain && !root.textInputFocused() && text === "h") {
           root.openDaily()
           event.accepted = true
         } else if (event.key === Qt.Key_S && ctrl) {
@@ -996,9 +1009,9 @@ Item {
                   text: "Today"
                   foreground: root.foreground
                   enabled: root.vaultConfigured
-                  tooltipText: "Open today's daily note · D or Ctrl+D"
+                  tooltipText: "Open today's daily note · H or Ctrl+D"
                   onClicked: root.openDaily()
-                  KeyHint { sequences: ["D", "Ctrl+D"] }
+                  KeyHint { sequences: ["H", "Ctrl+D"] }
                 }
 
                 Button {
@@ -1016,9 +1029,9 @@ Item {
                   text: "Delete"
                   foreground: root.foreground
                   enabled: root.currentPath !== "" && !root.editing
-                  tooltipText: "Move the note to the trash · Shift+D"
-                  onClicked: root.startDelete(root.currentPath)
-                  KeyHint { sequences: ["Shift+D"] }
+                  tooltipText: "Move the note to the trash · D (Shift+D deletes permanently)"
+                  onClicked: root.startDelete(root.currentPath, false)
+                  KeyHint { sequences: ["D", "Shift+D"] }
                 }
 
                 Button {
@@ -1156,8 +1169,12 @@ Item {
                   width: parent.width - confirmDeleteButton.width
                     - cancelDeleteButton.width - parent.spacing * 2
                   anchors.verticalCenter: parent.verticalCenter
-                  text: "Move \u201c" + Vault.noteTitle(root.deletePath)
-                    + "\u201d to the trash? Enter deletes, Esc cancels."
+                  text: root.deletePermanent
+                    ? "Delete \u201c" + Vault.noteTitle(root.deletePath)
+                      + "\u201d permanently? It will not go to the trash."
+                      + " Enter deletes, Esc cancels."
+                    : "Move \u201c" + Vault.noteTitle(root.deletePath)
+                      + "\u201d to the trash? Enter deletes, Esc cancels."
                   textFormat: Text.PlainText
                   wrapMode: Text.Wrap
                   color: root.foreground
@@ -1175,9 +1192,11 @@ Item {
 
                 Button {
                   id: confirmDeleteButton
-                  text: "Delete"
+                  text: root.deletePermanent ? "Delete forever" : "Delete"
                   foreground: root.foreground
-                  tooltipText: "Move the note to the trash · Enter"
+                  tooltipText: root.deletePermanent
+                    ? "Delete the note permanently · Enter"
+                    : "Move the note to the trash · Enter"
                   onClicked: root.confirmDelete()
                 }
               }

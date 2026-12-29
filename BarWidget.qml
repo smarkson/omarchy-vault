@@ -189,7 +189,7 @@ BarWidget {
         || (plain && text === "o")) openSelected()
     else if (plain && text === "p") openFull({})
     else if (plain && text === "n") openFull({ action: "new" })
-    else if (plain && text === "d") openFull({ action: "daily" })
+    else if (plain && (text === "h" || text === "d")) openFull({ action: "daily" })
     else if (plain && (text === "/" || event.key === Qt.Key_Slash)) {
       searchField.forceActiveFocus()
       searchField.selectAll()
@@ -269,7 +269,7 @@ BarWidget {
         else if (key === "o") root.openSelected()
         else if (key === "p") root.openFull({})
         else if (key === "n") root.openFull({ action: "new" })
-        else if (key === "d") root.openFull({ action: "daily" })
+        else if (key === "h" || key === "d") root.openFull({ action: "daily" })
         else if (key === "/") {
           searchField.forceActiveFocus()
           searchField.selectAll()
@@ -450,9 +450,9 @@ BarWidget {
           id: dailyNoteButton
           text: "Today"
           foreground: root.foreground
-          tooltipText: "Open today's daily note · D"
+          tooltipText: "Open today's daily note · H"
           onClicked: root.openFull({ action: "daily" })
-          KeyHint { sequences: ["D"] }
+          KeyHint { sequences: ["H"] }
         }
 
         Button {
