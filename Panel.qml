@@ -507,6 +507,7 @@ Item {
 
   function textInputFocused() {
     return searchField.activeFocus || editor.activeFocus || newNoteField.activeFocus
+      || renameField.activeFocus
   }
 
   function activateSearch() {
@@ -610,7 +611,7 @@ Item {
   property string createPrefix: ""
 
   function startCreate() {
-    if (!vaultConfigured) return
+    if (!vaultConfigured || renaming) return
     createPrefix = createFolderPrefix()
     creating = true
   }
@@ -662,6 +663,113 @@ Item {
       root.selectPath(path)
       root.editing = true
       Qt.callLater(function() { editor.forceActiveFocus() })
+    }
+  }
+
+  // --------------------------------------------------------- rename notes
+
+  // R renames the highlighted note (in the list) or the open one. The prompt
+  // starts with its folder and name; a `/` moves it, missing folders are
+  // made, and an existing note is never overwritten.
+  property bool renaming: false
+  property string renamePath: ""
+  property string pendingRenameFrom: ""
+  property string pendingRenameTo: ""
+  property string renameReturnRegion: ""
+
+  function startRename(path) {
+    if (!vaultConfigured || editing || creating || confirmingDelete
+        || renameProcess.running) return
+    path = path || deleteCandidate()
+    if (!path || !Vault.safeNotePath(path, service ? service.resolvedVault : "")) return
+    renameReturnRegion = focusRegion
+    renamePath = path
+    renaming = true
+  }
+
+  // A hidden TextField keeps its focus inside the FocusScope, so later keys
+  // would go on typing into it; it lets go explicitly.
+  function releaseRenameField() {
+    renameField.focus = false
+    keyScope.forceActiveFocus()
+  }
+
+  function cancelRename() {
+    releaseRenameField()
+    renaming = false
+    renamePath = ""
+    var region = renameReturnRegion
+    renameReturnRegion = ""
+    if (region === "reader") focusReader()
+    else focusList()
+  }
+
+  function submitRename(name) {
+    var from = renamePath
+    var vault = service ? service.resolvedVault : ""
+    var to = Vault.renamedNotePath(vault, name, from)
+    if (!from || to === "" || to === from) {
+      cancelRename()
+      return
+    }
+    releaseRenameField()
+    if (!Vault.safeNotePath(to, vault)) {
+      status = "That name can't be used."
+      statusTimer.restart()
+      return
+    }
+    // The open note's unsaved edit goes to disk under the old name first, and
+    // autosave must not recreate it there once it has moved.
+    if (from === currentPath) {
+      if (dirty) saveDraft()
+      autosave.stop()
+    }
+    renaming = false
+    renamePath = ""
+    pendingRenameFrom = from
+    pendingRenameTo = to
+    // Exit 3: the new name is taken. `mv -n` also refuses to overwrite, in
+    // case another program creates it in between.
+    renameProcess.command = ["sh", "-c",
+      '[ -e "$2" ] && exit 3; mkdir -p "$(dirname "$2")" && mv -n -- "$1" "$2" && [ ! -e "$1" ]',
+      "sh", from, to]
+    renameProcess.running = true
+  }
+
+  Process {
+    id: renameProcess
+    running: false
+
+    onExited: function(exitCode) {
+      var from = root.pendingRenameFrom
+      var to = root.pendingRenameTo
+      root.pendingRenameFrom = ""
+      root.pendingRenameTo = ""
+      var region = root.renameReturnRegion
+      root.renameReturnRegion = ""
+      if (exitCode !== 0 || from === "") {
+        root.status = exitCode === 3
+          ? "A note named \u201c" + Vault.noteTitle(to) + "\u201d is already there."
+          : "Could not rename the note."
+        statusTimer.restart()
+        if (region === "reader") root.focusReader()
+        else root.focusList()
+        return
+      }
+      if (root.service) {
+        root.service.renameTab(from, to)
+        root.service.revealFolder(Vault.relativePath(to, root.service.resolvedVault))
+        root.service.refresh()
+      }
+      if (from === root.currentPath) {
+        root.clearCurrentNote()
+        root.selectPath(to)
+      }
+      root.status = "Renamed to " + Vault.renameStartText(to,
+        root.service ? root.service.resolvedVault : "")
+      statusTimer.restart()
+      if (region === "reader") root.focusReader()
+      else root.focusList()
     }
   }
 
@@ -858,6 +966,9 @@ Item {
           event.accepted = true
         } else if (plain && !root.textInputFocused() && text === "f") {
           root.toggleFolderView()
+          event.accepted = true
+        } else if (plain && !root.textInputFocused() && text === "r") {
+          root.startRename("")
           event.accepted = true
         } else if (event.key === Qt.Key_W && ctrl && !shift && !alt) {
           root.closeTab(root.currentPath)
@@ -1253,14 +1364,14 @@ Item {
                 height: Math.max(titleBlock.implicitHeight, openFileButton.implicitHeight,
                   hintButton.implicitHeight, modeButton.implicitHeight,
                   newButton.implicitHeight, dailyButton.implicitHeight,
-                  deleteButton.implicitHeight)
+                  deleteButton.implicitHeight, renameButton.implicitHeight)
                 spacing: Style.space(8)
 
                 Column {
                   id: titleBlock
                   width: parent.width - openFileButton.width - hintButton.width
                     - modeButton.width - newButton.width - dailyButton.width
-                    - deleteButton.width - parent.spacing * 6
+                    - deleteButton.width - renameButton.width - parent.spacing * 7
                   anchors.verticalCenter: parent.verticalCenter
                   spacing: Style.space(1)
 
@@ -1318,6 +1429,16 @@ Item {
                 }
 
                 Button {
+                  id: renameButton
+                  text: "Rename"
+                  foreground: root.foreground
+                  enabled: root.currentPath !== "" && !root.editing
+                  tooltipText: "Rename or move the note · R"
+                  onClicked: root.startRename(root.currentPath)
+                  KeyHint { sequences: ["R"] }
+                }
+
+                Button {
                   id: deleteButton
                   text: "Delete"
                   foreground: root.foreground
@@ -1371,6 +1492,27 @@ Item {
                   })
                 }
                 Keys.onEscapePressed: root.cancelCreate()
+              }
+
+              // Rename prompt. It starts as Folder/Name; editing the folder
+              // part moves the note.
+              TextField {
+                id: renameField
+                width: parent.width
+                visible: root.renaming
+                placeholderText: "Rename to — Folder/Name moves it"
+                foreground: root.foreground
+                onAccepted: root.submitRename(text)
+                onVisibleChanged: {
+                  if (!visible) return
+                  text = Vault.renameStartText(root.renamePath,
+                    root.service ? root.service.resolvedVault : "")
+                  Qt.callLater(function() {
+                    renameField.forceActiveFocus()
+                    renameField.cursorPosition = renameField.text.length
+                  })
+                }
+                Keys.onEscapePressed: root.cancelRename()
               }
 
               // Frontmatter tags, drawn as chips instead of raw YAML.
@@ -1509,6 +1651,7 @@ Item {
                   - (root.noteTags.length > 0 ? tagRow.implicitHeight + parent.spacing : 0)
                   - (root.largeNote ? oversizedNotice.implicitHeight + parent.spacing : 0)
                   - (root.creating ? newNoteField.implicitHeight + parent.spacing : 0)
+                  - (root.renaming ? renameField.implicitHeight + parent.spacing : 0)
                   - (root.externalChanged ? conflictRow.implicitHeight + parent.spacing : 0)
                   - (root.confirmingDelete ? deleteRow.implicitHeight + parent.spacing : 0)
                   - parent.spacing * 3

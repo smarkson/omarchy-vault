@@ -62,6 +62,13 @@ omarchy restart shell
   It asks first: `Enter` confirms and `Esc` cancels.
 - Press `Shift+D` to delete a note permanently, without the trash and
   without asking.
+- Press `r` (or the `Rename` button) to rename a note: the highlighted one
+  in the list, otherwise the open one. The prompt starts with its folder and
+  name (`Receitas/Bolo`); change the name, or the folder part to move it
+  (missing folders are created). `Enter` renames and `Esc` cancels. The note
+  keeps its extension unless you type another, an existing note is never
+  overwritten, and its tab follows it. `[[wikilinks]]` in other notes that
+  point at the old name are not updated.
 - Press `f` (or use the **Recent** / **Folders** switch above the list) to
   browse the vault as a folder tree instead of the recent list. `j`/`k` move,
   `Enter` or `→` opens a folder, `←` closes it or jumps to its parent, and
