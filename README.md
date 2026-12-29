@@ -59,8 +59,9 @@ omarchy restart shell
   highlighted one in the list, otherwise the open one. Notes go to the
   desktop trash through `gio trash`, so they can be restored from the file
   manager. If the trash is not available, the note is left in place.
-- Press `Shift+D` to delete a note permanently, without the trash.
-- Both ask first: `Enter` confirms and `Esc` cancels.
+  It asks first: `Enter` confirms and `Esc` cancels.
+- Press `Shift+D` to delete a note permanently, without the trash and
+  without asking.
 - Press `q` or `Esc` to leave the current surface.
 
 If the open note changes on disk while an edit is unsaved, autosave stops and

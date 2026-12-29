@@ -521,10 +521,9 @@ Item {
 
   // --------------------------------------------------------- delete notes
 
-  // D moves the note to the desktop trash (`gio trash`), so a stray press can
-  // be undone from the file manager; if the trash is unavailable, the note
-  // stays. Shift+D deletes it permanently with `rm`, after a prompt that says
-  // so. Both ask first.
+  // D moves the note to the desktop trash (`gio trash`) after a prompt, so a
+  // stray press can be undone; if the trash is unavailable, the note stays.
+  // Shift+D deletes it permanently with `rm` at once, with no prompt.
   property string deletePath: ""
   property bool deletePermanent: false
   property string pendingDelete: ""
@@ -696,7 +695,9 @@ Item {
 
         if (event.key === Qt.Key_D && shift && !ctrl && !alt
             && !root.textInputFocused()) {
+          // Shift+D is the deliberate "no questions" delete: no prompt.
           root.startDelete("", true)
+          if (root.confirmingDelete) root.confirmDelete()
           event.accepted = true
         } else if (event.key === Qt.Key_N && ctrl) {
           root.startCreate()
@@ -1029,7 +1030,7 @@ Item {
                   text: "Delete"
                   foreground: root.foreground
                   enabled: root.currentPath !== "" && !root.editing
-                  tooltipText: "Move the note to the trash · D (Shift+D deletes permanently)"
+                  tooltipText: "Move the note to the trash · D (Shift+D deletes permanently, no prompt)"
                   onClicked: root.startDelete(root.currentPath, false)
                   KeyHint { sequences: ["D", "Shift+D"] }
                 }
